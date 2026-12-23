@@ -1,0 +1,24 @@
+groups:
+  - name: services
+    rules:
+      - alert: ServiceHighErrorRate
+        expr: |
+          100 * sum by (service) (rate(demo_requests_total{status="error"}[2m]))
+            / sum by (service) (rate(demo_requests_total[2m])) > 5
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.service }} error rate is {{ $value | printf \"%.1f\" }}%"
+      - alert: ServiceSlow
+        expr: |
+          histogram_quantile(0.95, sum by (service, le) (rate(demo_request_duration_seconds_bucket[2m]))) > 0.5
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.service }} p95 latency is {{ $value | printf \"%.2f\" }} s"
+      - alert: ServiceNoTraffic
+        expr: sum by (service) (rate(demo_requests_total[2m])) == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.service }} is not receiving traffic"

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alert triage</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#0b0b0b; --o:#FF5A1F; --mute:#6b6b6b; --line:#e6e6e6; }
+  * { box-sizing:border-box; margin:0; }
+  body { font-family:'Inter Tight',system-ui,sans-serif; color:var(--ink); background:#fafafa; }
+  header { background:var(--ink); color:#fff; padding:18px 32px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { font-size:21px; font-weight:700; } header h1 span { color:var(--o); }
+  header small { color:#aaa; font-size:13px; }
+  .wrap { display:grid; grid-template-columns:330px 1fr; min-height:calc(100vh - 62px); }
+  aside { border-right:1px solid var(--line); background:#fff; padding:14px; }
+  .item { padding:12px 14px; border-radius:12px; cursor:pointer; margin-bottom:6px; border:1px solid transparent; }
+  .item:hover { background:#f4f4f4; } .item.on { border-color:var(--o); background:#fff6f2; }
+  .item .t { font-weight:600; font-size:14.5px; line-height:1.3; margin-top:4px; }
+  .item .m { font-size:12.5px; color:var(--mute); margin-top:4px; }
+  .p { display:inline-block; font-size:12px; font-weight:700; padding:2px 8px; border-radius:6px; background:#eee; }
+  .p.P1 { background:var(--o); color:#fff; } .p.P2 { background:#ffd9cc; }
+  .st { font-size:12px; font-weight:600; color:var(--mute); margin-left:6px; text-transform:uppercase; letter-spacing:.06em; }
+  .st.open { color:var(--o); }
+  main { padding:26px 34px; max-width:1100px; }
+  h2 { font-size:26px; line-height:1.2; margin:8px 0 6px; }
+  .meta { color:var(--mute); font-size:14px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:20px 22px; margin-top:16px; }
+  .k { font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--mute); margin-bottom:6px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  .big { font-size:17px; line-height:1.45; }
+  .cause { border-left:4px solid var(--o); padding-left:12px; }
+  ul.ev { list-style:none; padding:0; } ul.ev li { font-family:'JetBrains Mono',monospace; font-size:12.5px; line-height:1.5; color:#555; padding:3px 0; }
+  ul.ev li.c { color:var(--ink); } ul.ev li b { color:var(--mute); display:inline-block; min-width:32px; } ul.ev li.c b { color:var(--o); }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; } td, th { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); }
+  th { font-size:11.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--mute); }
+  .flap { color:var(--o); font-weight:700; font-size:12px; }
+  .tl { font-family:'JetBrains Mono',monospace; font-size:12.5px; line-height:1.7; }
+  pre { font-family:'JetBrains Mono',monospace; font-size:12px; line-height:1.55; white-space:pre-wrap; max-height:420px; overflow:auto; background:#fbfbfb; padding:14px; border-radius:10px; border:1px solid var(--line); }
+  a.btn { display:inline-block; background:var(--o); color:#fff; font-weight:600; text-decoration:none; padding:9px 14px; border-radius:10px; font-size:14px; }
+  .src { font-size:12px; color:var(--mute); margin-top:10px; }
+  .empty { color:var(--mute); padding:40px; }
+</style>
+</head>
+<body>
+<header><h1>Alert <span>triage</span></h1><small>Prometheus + Datadog alerts → incidents → summary → postmortem draft</small></header>
+<div class="wrap"><aside id="list"></aside><main id="detail"><div class="empty">Waiting for alerts…</div></main></div>
+<script>
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
+const hm = t => t ? new Date(t * 1000).toISOString().slice(11, 19) : '—';
+let current = null;
+async function load() {
+  const items = await (await fetch('/api/incidents')).json();
+  const list = document.getElementById('list');
+  list.replaceChildren(...items.map(i => {
+    const d = el('div', 'item' + (i.id === current ? ' on' : ''));
+    const top = el('div'); top.append(el('span', 'p ' + i.priority, i.priority), el('span', 'st ' + i.status, i.status));
+    d.append(top, el('div', 't', i.title), el('div', 'm', `#${i.id} · ${i.services.join(', ')} · ${i.sources.join(' + ')} · ${i.alerts.length} alerts`));
+    d.onclick = () => { current = i.id; show(i); load(); };
+    return d;
+  }));
+  if (!current && items.length) { current = items[0].id; show(items[0]); list.firstChild.classList.add('on'); }
+  else if (current) { const i = items.find(x => x.id === current); if (i) show(i); }
+}
+async function show(i) {
+  const m = document.getElementById('detail'); const a = i.analysis || {};
+  const head = el('div'); head.append(el('span', 'p ' + i.priority, i.priority), el('span', 'st ' + i.status, i.status));
+  const h = el('h2', '', i.title);
+  const meta = el('div', 'meta', `#${i.id} · opened ${hm(i.opened_at)} UTC` + (i.resolved_at ? ` · resolved ${hm(i.resolved_at)}` : '') +
+    ` · owner ${i.owner.team}` + (i.owner.channel ? ` (${i.owner.channel})` : ''));
+  const c1 = el('div', 'card');
+  const g = el('div', 'grid');
+  const s = el('div'); s.append(el('div', 'k', 'Summary'), el('div', 'big', a.summary || 'Analyzing…'));
+  const im = el('div'); im.append(el('div', 'k', 'Impact'), el('div', 'big', a.impact || '—'));
+  g.append(s, im);
+  const cz = el('div'); cz.style.marginTop = '16px'; cz.append(el('div', 'k', 'Probable cause'), el('div', 'big cause', a.probable_cause || '—'));
+  const ul = el('ul', 'ev'); ul.style.marginTop = '14px';
+  (a.evidence_list || []).forEach(e => { const li = el('li', (a.evidence || []).includes(e.id) ? 'c' : ''); li.append(el('b', '', e.id), document.createTextNode(' ' + e.text)); ul.append(li); });
+  c1.append(g, cz, ul, el('div', 'src', 'Answer: ' + (a.source || 'pending') + ((a.noise || []).length ? ' · noise: ' + a.noise.join(', ') : '')));
+  const c2 = el('div', 'card'); c2.append(el('div', 'k', 'Alerts (deduplicated)'));
+  const t = el('table'); const tr = el('tr'); ['Source', 'Alert', 'Service', 'Severity', 'Fired', 'Resolved', ''].forEach(x => tr.append(el('th', '', x))); t.append(tr);
+  i.alerts.forEach(x => { const r = el('tr'); [x.source, x.name, x.service, x.severity, hm(x.starts_at), x.ends_at ? hm(x.ends_at) : '—'].forEach(v => r.append(el('td', '', v)));
+    const n = el('td'); if (x.flapping) n.append(el('span', 'flap', 'FLAPPING')); r.append(n); t.append(r); });
+  c2.append(t);
+  const c3 = el('div', 'card'); c3.append(el('div', 'k', 'Timeline (UTC)'));
+  const tl = el('div', 'tl'); i.events.forEach(e => tl.append(el('div', '', `${hm(e.at)}  ${e.source.padEnd(10)} ${e.status === 'firing' ? 'FIRES   ' : 'RESOLVES'} ${e.name} · ${e.service}`))); c3.append(tl);
+  const c4 = el('div', 'card'); const k4 = el('div', 'k', 'Postmortem draft'); const dl = el('a', 'btn', 'Download .md'); dl.href = `/incidents/${i.id}/postmortem.md`; dl.download = `postmortem-${i.id}.md`;
+  const pm = el('pre', '', await (await fetch(`/incidents/${i.id}/postmortem.md`)).text());
+  const bar = el('div'); bar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:10px'; bar.append(k4, dl);
+  c4.append(bar, pm);
+  m.replaceChildren(head, h, meta, c1, c2, c3, c4);
+}
+load(); setInterval(load, 10000);
+</script>
+</body>
+</html>

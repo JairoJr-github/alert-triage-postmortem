@@ -1,0 +1,20 @@
+# Who owns what and what depends on what. The triage groups alerts and picks owners from here.
+services:
+  checkout-api:
+    team: storefront
+    channel: "#storefront-oncall"
+    tier: 1
+    depends_on: [payments, search]
+  payments:
+    team: payments
+    channel: "#payments-oncall"
+    tier: 1
+    depends_on: [payments-db]
+  payments-db:
+    team: platform
+    channel: "#platform-oncall"
+    tier: 1
+  search:
+    team: discovery
+    channel: "#discovery-oncall"
+    tier: 2

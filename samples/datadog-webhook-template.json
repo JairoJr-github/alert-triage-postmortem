@@ -1,0 +1,14 @@
+{
+  "id": "$ID",
+  "title": "$EVENT_TITLE",
+  "body": "$EVENT_MSG",
+  "date": "$DATE",
+  "last_updated": "$LAST_UPDATED",
+  "alert_id": "$ALERT_ID",
+  "alert_transition": "$ALERT_TRANSITION",
+  "alert_priority": "$ALERT_PRIORITY",
+  "alert_scope": "$ALERT_SCOPE",
+  "hostname": "$HOSTNAME",
+  "tags": "$TAGS",
+  "link": "$LINK"
+}

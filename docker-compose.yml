@@ -1,0 +1,58 @@
+# One command: docker compose up -d
+# Prometheus + Alertmanager watching a demo exporter, a triage service that also takes Datadog webhooks,
+# and a local model for the incident summary.
+services:
+  exporter:
+    build: {context: ., dockerfile: demo/Dockerfile}
+    restart: unless-stopped
+    ports: ["${EXPORTER_PORT:-9200}:9200"]
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports: ["${PROMETHEUS_PORT:-9090}:9090"]
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.0
+    restart: unless-stopped
+    volumes: [./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro]
+    ports: ["${ALERTMANAGER_PORT:-9093}:9093"]
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes: [ollama:/root/.ollama]
+
+  models:  # one-shot: pulls the chat model, then exits
+    image: ollama/ollama:latest
+    depends_on: [ollama]
+    environment: {OLLAMA_HOST: "http://ollama:11434"}
+    entrypoint: ["/bin/sh", "-c", "ollama pull ${CHAT_MODEL:-qwen2.5:3b}"]
+    restart: "no"
+
+  triage:
+    build: {context: ., dockerfile: triage/Dockerfile}
+    restart: unless-stopped
+    depends_on:
+      prometheus: {condition: service_started}
+      models: {condition: service_completed_successfully}
+    ports: ["${TRIAGE_PORT:-8095}:8095"]
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+      OLLAMA_URL: http://ollama:11434
+      CHAT_MODEL: ${CHAT_MODEL:-qwen2.5:3b}
+      WEBHOOK_TOKEN: ${WEBHOOK_TOKEN:-}
+      SERVICES_FILE: /config/services.yaml
+    volumes:
+      - ./services.yaml:/config/services.yaml:ro
+      - triage-data:/data
+
+volumes:
+  prometheus-data:
+  ollama:
+  triage-data:
